@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Caprice 2013</title>
+<link rel="stylesheet" href="style.css?v=28">
+</head>
+<body>
+<header>
+  <div class="car-pick">
+    <select id="carSel"></select>
+  </div>
+  <div class="vol"><span>🔊</span><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"></div>
+</header>
+
+<main>
+<!-- العدادات -->
+<div class="cluster-wrap">
+  <svg id="cluster" viewBox="0 0 1200 470" dir="ltr"></svg>
+</div>
+
+<!-- التحكم -->
+<div class="controls">
+  <div class="pedal-box manual-only">
+    <div class="pedal-row">
+      <div id="clutch" class="pedal brake clutch"><i></i></div>
+      <div class="meter"><b id="clutchBar"></b></div>
+    </div>
+  </div>
+  <div class="pedal-box">
+    <div class="pedal-row">
+      <div id="brake" class="pedal brake"><i></i></div>
+      <div class="meter"><b id="brakeBar"></b></div>
+    </div>
+  </div>
+  <div class="start-box">
+    <button id="startBtn" class="start"><b>ENGINE</b><small>START<br>STOP</small></button>
+    <div class="lever auto-only" id="lever">
+      <button data-g="P">P</button><button data-g="R">R</button><button data-g="N">N</button><button data-g="D">D</button><button data-g="M">M</button>
+    </div>
+    <div class="mshift auto-only"><button id="mDown">−</button><span>M</span><button id="mUp">+</button></div>
+    <div class="gate manual-only" id="gate">
+      <button data-mg="1">1</button><button data-mg="3">3</button><button data-mg="5">5</button>
+      <button data-mg="0" class="n">N</button>
+      <button data-mg="2">2</button><button data-mg="4">4</button><button data-mg="-1">R</button>
+    </div>
+    <div class="minis">
+      <button id="lightsBtn" class="tc lights" aria-label="lights"><svg viewBox="0 0 24 16" width="22" height="15"><path d="M9 2C4 2 2 5 2 8s2 6 7 6c2 0 3-2 3-6S11 2 9 2z" fill="currentColor"/><path d="M14 3h8M14 6.5h8M14 10h8M14 13.5h8" stroke="currentColor" stroke-width="1.8"/></svg></button>
+      <button id="tcBtn" class="tc off auto-only">TC <small>OFF</small></button>
+    </div>
+  </div>
+  <div class="pedal-box">
+    <div class="pedal-row">
+      <div id="gas" class="pedal gas"><i></i></div>
+      <div class="meter"><b id="gasBar"></b></div>
+    </div>
+  </div>
+</div>
+</main>
+
+<script src="common.js?v=28"></script>
+<script src="engine-core.js?v=28"></script>
+<script src="cars/caprice.js?v=28"></script>
+<script src="cars/patrol.js?v=28"></script>
+<script src="cars/sonata.js?v=28"></script>
+<script src="cars/lc70.js?v=28"></script>
+<script src="app.js?v=28"></script>
+</body>
+</html>
