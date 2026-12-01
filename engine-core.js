@@ -21,7 +21,7 @@ function v8CoreFactory() {
     constructor(sr) {
       this.sr = sr;
       this.rpm = 0; this.load = 0; this.tr = 0; this.tl = 0;
-      this.mode = 0; this.cut = false; this.popLvl = 0;
+      this.mode = 0; this.cut = false; this.popLvl = 0; this.thr = 1; this.wg = 1; this.wgS = 1;
       this.toNext = 90; this.idx = 0;
       this.configure({});
       this.seed = 0x2f6b1a3; this.cPh = 0; this.aPh = 0; this.mPh = 0; this.pPh = 0; this.stEnv = 0; this.spd = 0; this.stN = 0;
@@ -52,6 +52,7 @@ function v8CoreFactory() {
         cutEven: false,
         cutRank: null, cutJit: 0.12, cutAtt: 0, cutW: null,
         induct: 0,        // سحب هوا الفلتر المفتوح: نبضة سحب مع كل سلندر حتى وقت الكَت
+        inductWot: null,  // [من، إلى] فتحة الدعسة: نغمة الفلتر تطلع بس قرب الفل ثروتل (البوابة مفتوحة كلها)
         inductF: [520, 2900], inductQ: [1.3, 0.8], inductHiss: 0.3, cutHissF: [3400, 0.75]
       }, c || {});
       this.tickF = bp(4300, 2.2, sr); this.tickE = 0; this.th = 0;
@@ -82,6 +83,7 @@ function v8CoreFactory() {
         this.mode = p.mode;
       }
       if ('cut' in p) this.cut = p.cut;
+      if ('thr' in p && p.thr != null) this.thr = p.thr;
       if ('pop' in p) this.popLvl = p.pop;
       if ('cold' in p) this.cold = p.cold;
     }
@@ -104,7 +106,9 @@ function v8CoreFactory() {
       // cutAtt: الكمبيوتر يسكّر البوابة شوي وقت الكَت (ETCS) => كل سلندر أضعف بدون ما يتغير طابع الصوت
       // cutW: وزن لكل سلندر (نفس النمط كل دورة => رفرفة بتردد الدورة ~47Hz عند 5600)
       const att = Math.max(0, 1 - this.cfg.cutAtt * (+this.cut) * (this.cfg.cutW ? this.cfg.cutW[i] : 1));
-      if (this.cfg.induct) this.inE += (0.12 + 0.88 * ld) * (0.85 + 0.3 * this.rnd()) * att;
+      // inductWot: على نص دعسة البوابة شبه مسكرة وتكتم السحب => الفلتر ما ينسمع إلا على الفل ثروتل
+      const W = this.cfg.inductWot, wg = this.wg = W ? Math.pow(Math.min(1, Math.max(0, (this.thr - W[0]) / (W[1] - W[0]))), 2) : 1;
+      if (this.cfg.induct) this.inE += (W ? wg : 0.12 + 0.88 * ld) * (0.85 + 0.3 * this.rnd()) * att;
       const skip = (+this.cut) * this.cfg.cutSkip;
       let doSkip = false;
       if (skip > 0) {
@@ -116,7 +120,7 @@ function v8CoreFactory() {
       } else this.cutAcc = 0;
       if (doSkip) {
         if (this.rnd() < this.cfg.cutPop) this.banks[b].pop += 0.7 + 0.6 * this.rnd();
-        if (this.cfg.cutHiss) this.hsE += this.cfg.cutHiss * (0.6 + 0.8 * this.rnd());
+        if (this.cfg.cutHiss) this.hsE += this.cfg.cutHiss * wg * (0.6 + 0.8 * this.rnd());
         return;
       }
       // تفاوت الاحتراق: أكبر على الخفيف (رجفة السلانسيه) وأقل تحت الحمل
@@ -227,7 +231,9 @@ function v8CoreFactory() {
         let tn = 0;
         if (this.cfg.tone && this.mode === 2 && rpm > 100) {
           this.th += rpm / 60 / sr; if (this.th > 1e6) this.th -= 1e6;
-          const env = Math.min(1, rpm / 900) * ((1 - this.cfg.toneLoad) + this.cfg.toneLoad * ld) * (1 + 0.15 * this.cold);
+          // مع inductWot النغمة من الفلتر (نبض السحب) => تطلع بس على الفل ثروتل
+          this.wgS += (this.wg - this.wgS) * 0.002;
+          const env = Math.min(1, rpm / 900) * (this.cfg.inductWot ? this.wgS : (1 - this.cfg.toneLoad) + this.cfg.toneLoad * ld) * (1 + 0.15 * this.cold);
           for (const [ord, a, ph] of this.cfg.tone) tn += a * Math.sin(2 * Math.PI * ord * this.th + (ph || 0));
           tn *= env;
         }

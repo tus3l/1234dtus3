@@ -1,7 +1,9 @@
 'use strict';
 /* ================= الصوت (من داخل المقصورة) ================= */
 class EngineSound {
-  setCar(cfg) { this.cfg = cfg; if (this.ready) this.send({ cfg }); }
+  setCar(cfg) { this.cfg = cfg; if (this.ready) { this.send({ cfg }); this.voice(); } }
+  // رنين المقصورة لكل سيارة (cabin.boom / cabin.box بالديسيبل)
+  voice() { const cb = (this.cfg && this.cfg.cabin) || {}; this.boom.gain.value = cb.boom != null ? cb.boom : 6; this.box.gain.value = cb.box != null ? cb.box : 2.5; this.trim.gain.value = cb.out != null ? cb.out : 1; }
   async init() {
     if (this.ctx) { if (this.ctx.state !== 'running') await this.ctx.resume(); return; }
     // الآيفون: يطلع الصوت حتى لو الجوال على الصامت
@@ -49,10 +51,11 @@ registerProcessor('v8-engine',P);`;
     shaper.curve = curve; shaper.oversample = '2x';
     const cabin = this.cabin = ctx.createBiquadFilter(); cabin.type = 'lowpass'; cabin.Q.value = 0.9; cabin.frequency.value = 600;
     const cabin2 = this.cabin2 = ctx.createBiquadFilter(); cabin2.type = 'lowpass'; cabin2.Q.value = 0.5; cabin2.frequency.value = 1400;
-    const boom = ctx.createBiquadFilter(); boom.type = 'peaking'; boom.frequency.value = 85; boom.Q.value = 0.9; boom.gain.value = 6;
-    const box = ctx.createBiquadFilter(); box.type = 'peaking'; box.frequency.value = 160; box.Q.value = 1.4; box.gain.value = 2.5;
+    const boom = this.boom = ctx.createBiquadFilter(); boom.type = 'peaking'; boom.frequency.value = 85; boom.Q.value = 0.9; boom.gain.value = 6;
+    const box = this.box = ctx.createBiquadFilter(); box.type = 'peaking'; box.frequency.value = 160; box.Q.value = 1.4; box.gain.value = 2.5;
     const synth = this.synth = ctx.createGain(); synth.gain.value = 1;
-    merge.connect(shaper); shaper.connect(cabin); cabin.connect(cabin2); cabin2.connect(boom); boom.connect(box); box.connect(synth); synth.connect(master);
+    merge.connect(shaper); shaper.connect(cabin); cabin.connect(cabin2); cabin2.connect(boom); boom.connect(box); box.connect(synth);
+    const trim = this.trim = ctx.createGain(); trim.gain.value = 1; synth.connect(trim); trim.connect(master);
 
     // السلف المُولّد
     const sHP = ctx.createBiquadFilter(); sHP.type = 'highpass'; sHP.frequency.value = 80;
@@ -88,7 +91,7 @@ registerProcessor('v8-engine',P);`;
 
     this.recs = {};
     this.ready = true;
-    if (this.cfg) this.send({ cfg: this.cfg });
+    if (this.cfg) { this.send({ cfg: this.cfg }); this.voice(); }
   }
   // تسجيلات تشغيل حقيقية اختيارية لكل سيارة: sounds/<id>/start-cold.mp3 و start-hot.mp3 (أو start.mp3)
   async loadRecs(id) {
@@ -133,14 +136,15 @@ registerProcessor('v8-engine',P);`;
   }
   update(p) {
     if (!this.ready) return;
-    this.send({ rpm: p.rpm, load: p.load, mode: p.mode, cut: p.cut, pop: p.pop, cold: p.cold });
+    this.send({ rpm: p.rpm, load: p.load, mode: p.mode, cut: p.cut, pop: p.pop, cold: p.cold, thr: p.thr });
     const t = this.ctx.currentTime;
     if (this.rec && (p.load > 0.25 || t > this.rec.end - 0.4)) this.endRec();
     const cb = (this.cfg && this.cfg.cabin) || {};
     this.cabin.frequency.setTargetAtTime((520 + p.rpm * 0.07 + p.load * 350) * (cb.cabK || 1), t, 0.05);
     this.cabin2.frequency.setTargetAtTime((1100 + p.rpm * 0.2 + p.load * 600) * (cb.cab2K || 1), t, 0.05);
     this.ib.frequency.setTargetAtTime(300 + p.rpm * 0.12, t, 0.05);
-    this.ig.gain.setTargetAtTime(p.mode === 2 ? p.load * clamp(p.rpm / 6000, 0, 1) * ((this.cfg && this.cfg.intake) || 0.07) : 0, t, 0.06);
+    const W = this.cfg && this.cfg.inductWot, ld = W ? clamp(((p.thr != null ? p.thr : p.load) - W[0]) / (W[1] - W[0]), 0, 1) ** 2 : p.load;
+    this.ig.gain.setTargetAtTime(p.mode === 2 ? ld * clamp(p.rpm / 6000, 0, 1) * ((this.cfg && this.cfg.intake) || 0.07) : 0, t, 0.06);
     this.rg.gain.setTargetAtTime(clamp(p.speed / 60, 0, 1.2) * 0.035, t, 0.1);
     const sq = clamp(p.squeal, 0, 1);
     const wob = 1 + (Math.random() - 0.5) * 0.08 + Math.sin(t * 7) * 0.03;
@@ -429,7 +433,7 @@ function stepAuto(dt) {
   s.odo += s.wv * dt; s.trip += s.wv * dt;
   popTick(dt);
   s.audioLoad = running ? clamp(Math.max(thrEff * (drive ? 1 : 0.55), s.flare * 0.65), 0, 1) : 0;
-  sound.update({ rpm: s.rpm, load: s.audioLoad, mode, cut: s.cut, pop: s.pop, speed: s.v, cold: s.cold,
+  sound.update({ rpm: s.rpm, load: s.audioLoad, mode, cut: s.cut, pop: s.pop, speed: s.v, cold: s.cold, thr: s.thr,
     squeal: s.slipping ? clamp((s.wv - s.v) / 3, 0, 1) * (s.v < 25 ? 1 : 0.7) : 0 });
 }
 
@@ -574,7 +578,7 @@ function stepManual(dt) {
   popTick(dt);
   const nl = C.softCut ? 0.8 * (1 - (C.cutLoad || 0) * s.cutLvl) : 0.55;   // على N
   s.audioLoad = running ? clamp(Math.max(thrEff * (G !== 0 && engage > 0.3 ? 1 - (C.cutLoad || 0) * (s.cutLvl || 0) : nl), s.flare * 0.65), 0, 1) : 0;
-  sound.update({ rpm: s.rpm, load: s.audioLoad, mode, cut: C.softCut ? (s.thr > 0.05 ? s.cutLvl : 0) : s.cut, pop: s.pop, speed: s.v, cold: s.cold,
+  sound.update({ rpm: s.rpm, load: s.audioLoad, mode, cut: C.softCut ? (s.thr > 0.05 ? s.cutLvl : 0) : s.cut, pop: s.pop, speed: s.v, cold: s.cold, thr: s.thr,
     squeal: s.tSlip ? clamp(Math.abs(ww * r - v) / 3, 0, 1) : 0 });
 }
 
