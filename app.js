@@ -4,7 +4,13 @@ class EngineSound {
   setCar(cfg) { this.cfg = cfg; if (this.ready) this.send({ cfg }); }
   async init() {
     if (this.ctx) { if (this.ctx.state !== 'running') await this.ctx.resume(); return; }
-    const ctx = this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive', sampleRate: 48000 });
+    // الآيفون: يطلع الصوت حتى لو الجوال على الصامت
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
+    const AC = window.AudioContext || window.webkitAudioContext;
+    let ctx;
+    try { ctx = new AC({ latencyHint: 'interactive', sampleRate: 48000 }); } catch (_) { ctx = new AC(); }
+    this.ctx = ctx;
+    if (ctx.state !== 'running') ctx.resume();   // لازم داخل ضغطة المستخدم على الجوال
     let src;
     try {
       const code = `const V8Core=(${v8CoreFactory.toString()})();
@@ -659,6 +665,12 @@ addEventListener('keyup', e => {
   if (CLUTCH[e.code]) pedals.clutch(0);
 });
 addEventListener('blur', () => { pedals.gas(0); pedals.brake(0); pedals.clutch(0); });
+// الجوال: لو طلع من المتصفح يسكت الصوت ويرخي الدواسات، ويرجع مع أول لمسة
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { pedals.gas(0); pedals.brake(0); pedals.clutch(0); if (sound.ctx) sound.ctx.suspend(); save(); }
+  else if (sound.ctx && s.phase !== 'off') sound.ctx.resume();
+});
+addEventListener('pointerdown', () => { if (sound.ctx && sound.ctx.state !== 'running' && !document.hidden) sound.ctx.resume(); }, true);
 
 // تشغيل أول سيارة
 els.carSel.innerHTML = Object.values(CARS).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
